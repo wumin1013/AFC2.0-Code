@@ -283,6 +283,7 @@ class ProcessingCoreMixin:
             "spindle_speed": float(spindle_val) if spindle_val is not None else None,
             # 保留表中的数值，由文件级规则区分累计位置和逐点增量。
             "path_value": float(path_value) if path_value is not None else None,
+            "path_text": str(s_token).strip() if path_value is not None else None,
             "path_column_present": s_token is not None,
             # MRR 列只参与布局定位。其单元格既不解析、也不校验，业务 MRR
             # 始终在派生列回填阶段由 ap * ae * F / 60 重新计算。
@@ -2143,7 +2144,13 @@ class ProcessingCoreMixin:
                         header_layout = self._detect_process_header_layout(header_tokens)
                         if header_layout:
                             default_semantics = "incremental" if comma_separated else None
-                            if not comma_separated and header_layout == PROCESS_LAYOUT_DIRECT_SEQ:
+                            if (
+                                comma_separated
+                                and header_layout == f"{PROCESS_LAYOUT_EXPORT_NO_SEQ}{PROCESS_LAYOUT_STATE_SUFFIX}"
+                            ):
+                                # 本版九列 ProcessInfo.csv 直接保存累计位置。
+                                default_semantics = "cumulative"
+                            elif not comma_separated and header_layout == PROCESS_LAYOUT_DIRECT_SEQ:
                                 default_semantics = "original_txt"
                             process_path_semantics_hint = (
                                 self._detect_process_path_semantics_hint(header_tokens, default=default_semantics)
@@ -2226,6 +2233,7 @@ class ProcessingCoreMixin:
                         '_has_input_path_bounds': False,
                         '_input_path_column_present': bool(parsed.get('path_column_present')),
                         '_input_path_value': input_path_value,
+                        '_input_path_text': parsed.get("path_text"),
                         '_input_path_semantics_hint': process_path_semantics_hint,
                         '_has_input_spindle_speed': spindle_speed is not None,
                         '_is_synthetic_fill': False,

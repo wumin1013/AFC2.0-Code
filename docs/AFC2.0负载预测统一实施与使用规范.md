@@ -75,7 +75,7 @@ AFO 可以不增加功率预测、工艺映射或区间划分算法。AFO 负责
 - 工艺`N`是一基物理行号，内部`line_no_raw`零基；`point_labels`显示标签中的点序号加1，而`.rg`使用零基采样行点，禁止直接互换。
 - 只有 `path_is_physical=true` 时，`s/path_start/path_end` 才可解释为物理mm；代理路径须明确标记。当前置信类型为 `rule_margin`，空的class/boundary confidence不是统计概率。
 - `.rg`第一行是数据源编号，后续为 `program_name;ideal_value;startLine.startPoint-endLine.endPoint:实测均值,...;`，六位小数；不能在没有实测时伪造其中均值。
-- `ProcessInfo.csv`当前字段为 `N,S(r/min),ap(mm),ae(mm),F(mm/min),s(mm),MRR(mm3/s),G,state_code`，输出为UTF-8 BOM；现有格式先保兼容。它的F可能是指令进给，不能与`point_labels.csv`中的`F_program`混同。新JSON使用UTF-8，CSV编码在schema中显式声明。
+- `ProcessInfo.csv` 保留九列 `N,S(r/min),ap(mm),ae(mm),F(mm/min),s(mm),MRR(mm3/s),G,state_code`，编码为 UTF-8 BOM。本版 `s(mm)` 保存各点累计行程，原 TXT 提供有效累计值时逐点原样写入。新版回读该九列格式时按累计行程处理。F 可能是指令进给，与 `point_labels.csv` 中的 `F_program` 分别按各自来源读取。
 
 AFO 应读取结构化文件作为数据源，图片只用于预览。不得由 AFO 从图中反推数值、重新进行六态判别或重新计算模型结果。双方对齐后冻结字段、单位、编码和缺失值语义；新增版本不得静默改变旧文件含义。
 
