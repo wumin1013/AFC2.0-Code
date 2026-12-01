@@ -2505,7 +2505,7 @@ class AnalysisExportMixin:
             print(f"[WARNING] 保存ProcessDataPath.txt失败: {e}")
 
     def _save_process_info_csv(self, save_dir, segmentation_result=None):
-        """导出当前工艺信息，并在末列写入逐点六态 state_code。"""
+        """导出逐点六态和累计行程。"""
         if not self.data:
             return None
 
@@ -2602,7 +2602,6 @@ class AnalysisExportMixin:
             "G",
             "state_code",
         ]
-
         def _as_csv_value(value):
             if value is None:
                 return ""
@@ -2611,6 +2610,13 @@ class AnalysisExportMixin:
                     return ""
                 return f"{value:.6f}".rstrip("0").rstrip(".")
             return value
+
+        def _export_path(row):
+            if not row.get("path_is_physical"):
+                return ""
+            if row.get("path_source") == "input_cumulative" and row.get("_input_path_text") is not None:
+                return row["_input_path_text"]
+            return row.get("path_cumulative")
 
         def _export_line_number(row):
             try:
@@ -2647,7 +2653,7 @@ class AnalysisExportMixin:
                         _as_csv_value(row.get("ap")),
                         _as_csv_value(row.get("ae")),
                         _as_csv_value(float(feed_value)),
-                        _as_csv_value(row.get("s")),
+                        _export_path(row),
                         _as_csv_value(_calculated_mrr(row, feed_value)),
                         _as_csv_value(row.get("gcode_content")),
                         state_by_source[source_index],

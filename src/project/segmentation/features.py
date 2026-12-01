@@ -187,10 +187,8 @@ def standardize_input(input_frame, config: SegmentationConfig) -> Tuple[pd.DataF
         return empty, diagnostics
 
     tolerance = float(config.path_tolerance_mm)
-    # processing_core 与 ProcessInfo.csv 中 ``s``/``s(mm)`` 是单点段长，
-    # 不是累计位置。因此先读显式累计列；没有显式累计列时，将 s 行程
-    # 增量转换为内部累计坐标。直接传入 processing_core rows 时已有
-    # ``path_cumulative``，仍可保持上游生成的精确边界。
+    # 入口把已声明的累计行程传为显式累计列；只提供内部 s 时，
+    # 按逐点段长累加。processing_core 的 path_cumulative 保留原有点边界。
     explicit_cumulative_names = tuple(
         name
         for name in ("input_path_cumulative", "s_cumulative", "path_cumulative")
