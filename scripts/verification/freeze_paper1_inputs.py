@@ -14,6 +14,7 @@ from spindle_power.load_prediction.feed import MachineConfig
 from spindle_power.load_prediction.measurement import detect_encoding,tokens
 from spindle_power.load_prediction.experiment_protocol import protocol_folds,PROTOCOL_VERSION
 from spindle_power.load_prediction.dataset_manifest import inspect_manifest
+from spindle_power.load_prediction.experiment_paths import ExperimentPaths
 from audit_paper1_data import save
 
 
@@ -38,20 +39,25 @@ def main():
         single_level_factors="freeze; no independent machine/tool/material effects claimed"))
     inv=json.loads(a.inventory.read_text(encoding="utf-8"))
     records=[]
-    process_root=a.data_root/"工艺信息文件"
+    layout = ExperimentPaths(a.data_root)
+    process_root = layout.processes
     for r in inv["records"]:
         feature=r["feature"]
-        process={"外形":process_root/"外形/外形_工艺信息文件.txt","曲面":process_root/"曲面.txt","混合":process_root/"混合路径.txt"}.get(feature)
-        if process is None:
-            level=r["combination"][:2] if feature=="斜面" else r["combination"][2:]
-            process=process_root/(feature+level+".txt")
         path=Path(r["measurement"])
+        nc=Path(r["nc"])
+        if layout.machine is not None:
+            path = layout.round_measurements(r["round_id"]) / path.name
+            nc, process = layout.round_case_files(r["round_id"], feature, r["combination"], nc.name)
+        else:
+            process={"外形":process_root/"外形/外形_工艺信息文件.txt","曲面":process_root/"曲面.txt","混合":process_root/"混合路径.txt"}.get(feature)
+            if process is None:
+                level=r["combination"][:2] if feature=="斜面" else r["combination"][2:]
+                process=process_root/(feature+level+".txt")
         system=None
         with path.open(encoding=detect_encoding(path),newline="") as stream:
             for row in csv.reader(stream):
                 row=tokens(row)
                 if row and row[0]=="SysInfo": system=row;break
-        nc=Path(r["nc"])
         records.append(dict(record_id=r["record_id"],dataset_role="development",status="active",round_id=r["round_id"],
             feature=feature,combination=r["combination"],parameter_group=r["parameter_group"],program_id=feature,
             nc=str(nc.resolve()),measurement=str(path.resolve()),process=str(process.resolve()),machine=str(machine_path.resolve()),
@@ -68,7 +74,7 @@ def main():
     # Reserved records receive only registration and hashes. No sample reader,
     # model, scaler, score or memory update is invoked on O1203.
     reserved=[]
-    sources=list((a.data_root/"实际加工采样数据/O1203").glob("*.csv"))
+    sources = layout.o1203_measurements()
     sources += [a.reserved_nc_root/"O1203",a.reserved_nc_root/"O1203工艺信息.txt"]
     for path in sources:
         reserved.append(dict(path=str(path.resolve()),sha256=file_hash(path),bytes=path.stat().st_size,
@@ -87,7 +93,7 @@ def main():
         note="This is a preregistered design, not a run log.",
         selection=["predicted_feed_no_memory_equal_weight_RMSE","MAE","high_load_underestimation"],
         full_training="fresh initialization; ceil(median fold best epochs) per stage; no training-set early stopping"))
-    print("Registered 450 development records and isolated O1203. Starting actual manifest verification.",flush=True)
+    print(f"Registered {len(records)} development records and isolated O1203. Starting actual manifest verification.",flush=True)
     report=inspect_manifest(a.output/"development_manifest.json",verify_files=True)
     save(a.output/"qualification_report.json",report)
     save(a.output/"fixed_source_snapshot.json",dict(snapshot_id=report["snapshot_id"],snapshot=report["snapshot"],

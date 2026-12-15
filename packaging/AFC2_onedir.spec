@@ -54,6 +54,7 @@ CONDA_LIBRARY_BIN = Path(sys.prefix) / "Library" / "bin"
 CONDA_RUNTIME_NAMES = [
     "mkl_rt.2.dll",
     "mkl_core.2.dll",
+    "mkl_sequential.2.dll",  # shared.py defaults MKL_THREADING_LAYER to SEQUENTIAL.
     "mkl_intel_thread.2.dll",
     # 通用调度回退保证不同 x64 CPU 都能启动，不依赖本机构建时的 AVX 等级。
     "mkl_def.2.dll",

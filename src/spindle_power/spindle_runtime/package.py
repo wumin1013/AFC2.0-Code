@@ -11,7 +11,8 @@ import os
 import tempfile
 
 SCHEMA = "afc.spindle_package.3"
-SUPPORTED_SCHEMAS = ("afc.spindle_package.2", SCHEMA)
+POSITION_SCHEMA = "afc.spindle_package.4"
+SUPPORTED_SCHEMAS = ("afc.spindle_package.2", SCHEMA, POSITION_SCHEMA)
 
 
 def file_sha256(path):
@@ -97,6 +98,12 @@ def load_package(path, profile_path=None, *, expected_sha256=None, profile_sha25
     if single:
         state = payload["state_dict"]
         profile = _runtime_profile(payload["profile"], path, actual, payload["schema"])
+        snapshot = profile.get("autonomous", {}).get("memory")
+        if bool(snapshot) != (payload["schema"] == POSITION_SCHEMA):
+            raise ValueError("Position snapshot and package schema differ")
+        if snapshot and (snapshot.get("schema") != "afc.memory.2" or
+                         profile["autonomous"]["weights"] != payload["state_sha256"]):
+            raise ValueError("Position snapshot must bind this version's numerical state")
         base = payload["base_component"]
         if state_sha256(state) != payload["state_sha256"]:
             raise ValueError("Embedded tensor state digest differs")
@@ -140,7 +147,9 @@ def save_package(path, state, profile, base_component):
     stored = _stored_profile(profile)
     metadata = dict(profile=stored, base_component=deepcopy(base_component))
     tensors = {name: value.detach().cpu().clone() for name, value in state.items()}
-    payload = dict(schema=SCHEMA, state_dict=tensors, **metadata,
+    # Older runtimes must reject a version whose position correction they cannot apply.
+    schema = POSITION_SCHEMA if stored.get("autonomous", {}).get("memory") else SCHEMA
+    payload = dict(schema=schema, state_dict=tensors, **metadata,
                    state_sha256=state_sha256(tensors),
                    metadata_sha256=hashlib.sha256(profile_bytes(metadata)).hexdigest())
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -148,7 +157,10 @@ def save_package(path, state, profile, base_component):
     os.close(descriptor)
     temporary = Path(temporary_name)
     try:
-        torch.save(payload, temporary)
+        # A filename embeds the random temporary basename as the zip root.
+        # Use a stream so identical frozen candidates have a stable artifact hash.
+        with temporary.open("wb") as stream:
+            torch.save(payload, stream)
         restored = load_package(temporary)
         if state_sha256(restored["state"]) != payload["state_sha256"]:
             raise ValueError("Single-file model readback differs")

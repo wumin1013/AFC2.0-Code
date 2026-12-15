@@ -31,6 +31,7 @@ RESULT_SCHEMA = "afc.spindle_sequence_results.1"
 TRACE_SCHEMA = "afc.spindle_command_trace.1"
 _INTEGER = ("source_index", "line", "point_index0", "execution_instance", "sequence_id", "motion")
 _FLOAT = ("segment_mm", "path_mm", "query_path_mm", "command_rpm")
+SEQUENCE_KEYS = (*_INTEGER, *_FLOAT, "features", "feature_valid", "ap_ae_mm")
 _SEQUENCE_METADATA = (
     "source_missing_reason", "geometry_audit", "spindle_start_commands",
     "diameter_mm", "teeth", "extrapolate_base",
@@ -55,6 +56,12 @@ def prepare_sequence_request(context_path, nc_path, process_path, profile):
     prepared = prepare_full_positions(
         nc_path, process_path, context, position_policy=DIRECT_SOURCE_POSITION_POLICY, command_domain=True,
     )
+    arrays, metadata = sequence_inputs(prepared, context)
+    return arrays, {**metadata, **identity}
+
+
+def sequence_inputs(prepared, context):
+    """Construct the prospective tensors once, before selecting a model."""
     source, grid = prepared["source"], prepared["grid"]
     raw = grid[IN_COLS].to_numpy(dtype=np.float64)
     known = np.isfinite(raw).all(axis=1)
@@ -75,7 +82,7 @@ def prepare_sequence_request(context_path, nc_path, process_path, profile):
     for key in ("sequence_id", "motion"):
         arrays.setdefault(key, np.full(len(source), -1, dtype=np.int64))
     metadata = dict(
-        schema=REQUEST_SCHEMA, **identity, source_count=len(source),
+        schema=REQUEST_SCHEMA, source_count=len(source),
         source_missing_reason=source["missing_reason"].tolist(),
         geometry_audit=prepared["geometry_audit"],
         spindle_start_commands=prepared["spindle_start_commands"],
@@ -136,6 +143,13 @@ def _validate_sequence(arrays, metadata, profile):
     identity = _model_identity(profile)
     if any(metadata.get(name) != digest for name, digest in identity.items()):
         raise ValueError("Whole-sequence request selects a different model or profile")
+    validate_sequence_inputs(arrays, metadata)
+
+
+def validate_sequence_inputs(arrays, metadata):
+    """Validate source identities and prospective features even before the first model exists."""
+    if metadata.get("schema") != REQUEST_SCHEMA:
+        raise ValueError("Unsupported whole-sequence request schema")
     n = metadata.get("source_count")
     if type(n) is not int or n < 1:
         raise ValueError("Whole-sequence source_count must be a positive integer")
@@ -301,7 +315,7 @@ def _command_trace(result, power, valid, events):
                 samples=samples, unplaced_startup_events=unplaced)
 
 
-def predict_sequence_request(arrays, metadata, model_path, *, device="cpu"):
+def predict_sequence_request(arrays, metadata, model_path, *, device="cpu", position_correction=None):
     """Compute all power columns and event curves in one model-side request.
 
     Return a float64 power matrix, a Boolean complete-row mask and a JSON-ready
@@ -309,6 +323,8 @@ def predict_sequence_request(arrays, metadata, model_path, *, device="cpu"):
     blocked rows, for example when base power is known but cutting is unavailable.
     The receipt also includes the assembled command trace, starting each calibrated
     event before its source point without assigning a program-wide time axis.
+    An autonomous caller resolves the frozen snapshot by event identity and
+    passes the signed correction in W, one value per source point.
     """
     if not isinstance(arrays, Mapping):
         arrays = load_sequence_arrays(arrays)
@@ -317,7 +333,8 @@ def predict_sequence_request(arrays, metadata, model_path, *, device="cpu"):
     if onnx:
         model, profile = _open_onnx(model_path, device)
     else:
-        model, profile = load_model(model_path, device=device)
+        model, profile = load_model(model_path, device=device,
+                                    allow_position_snapshot=position_correction is not None)
     _validate_sequence(arrays, metadata, profile)
     prepared = _restore_prepared(arrays, metadata)
     extrapolate = metadata["extrapolate_base"]
@@ -326,6 +343,14 @@ def predict_sequence_request(arrays, metadata, model_path, *, device="cpu"):
     else:
         result, receipt = predict_prepared_positions(prepared, model, profile, extrapolate=extrapolate)
     power = result[OUT_COLS].to_numpy(dtype=np.float64)
+    if position_correction is not None:
+        offset = np.asarray(position_correction, dtype=np.float64)
+        if (offset.shape != (len(power),) or not np.isfinite(offset).all()
+                or np.any(offset[~arrays["feature_valid"]] != 0)):
+            raise ValueError("Position correction requires finite values and zero outside known cutting points")
+        # Apply once, after window blending and before building the command trace.
+        power[:, [0, 1, 2, 4]] += offset[:, None]
+        receipt["corrected_points"] = int(np.count_nonzero(offset))
     valid = np.isfinite(power).all(axis=1)
     receipt.update(
         prediction_schema=receipt["schema"], schema=RESULT_SCHEMA,

@@ -226,11 +226,14 @@ def read_measurement(path, *, sample_period_s=None, cancel: Cancel = None):
 
 
 def inspect_dataset(root, *, deep=False, cancel: Cancel = None):
+    from .experiment_paths import ExperimentPaths
+
     root = Path(root)
     if not root.is_dir():
         raise ValueError("实验数据目录不存在")
     files, rounds = [], {}
-    mapping_path = root / "负载预测实验G代码及工件模型" / "90轮G代码映射.csv"
+    layout = ExperimentPaths(root)
+    mapping_path = layout.programs / "90轮G代码映射.csv"
     experiment = {}
     if mapping_path.is_file():
         with mapping_path.open(encoding=detect_encoding(mapping_path), newline="") as stream:
@@ -238,22 +241,18 @@ def inspect_dataset(root, *, deep=False, cancel: Cancel = None):
                 key = (int(row["轮次"].removeprefix("R")), row["工况代码"][0])
                 experiment[key] = row
     process_candidates = {}
-    process_root = root / "工艺信息文件"
-    if process_root.is_dir():
+    process_root = layout.processes
+    if layout.machine is None and process_root.is_dir():
         for p in process_root.rglob("*"):
             if p.is_file() and p.suffix.lower() in (".txt", ".csv") and not p.name.startswith("旧"):
                 for feature in ("外形", "曲面", "混合", "斜面", "台阶"):
                     if feature in str(p.relative_to(process_root)):
                         process_candidates.setdefault(feature, []).append(str(p))
-    data_dirs = [root / name for name in ("空载数据采集", "实际加工采样数据") if (root / name).is_dir()]
-    paths = [path for directory in (data_dirs or [root]) for path in directory.rglob("*")]
-    for path in sorted(paths):
-        if path.suffix.lower() != ".csv":
-            continue
+    for path in layout.inspection_csvs():
         checkpoint(cancel)
         item = {"path": str(path), "status": "header_checked", "samples": None}
         match = re.search(r"_R(\d+)_", path.name, re.I)
-        if match:
+        if match and not path.name.upper().startswith("O1203"):
             round_id = int(match[1])
             feature = next((f for f in ("外形", "曲面", "混合", "斜面", "台阶") if f in path.name), "未知")
             rounds.setdefault(round_id, []).append(feature)
@@ -262,9 +261,13 @@ def inspect_dataset(root, *, deep=False, cancel: Cancel = None):
             expected = experiment.get((round_id, code))
             if expected:
                 nc_path = mapping_path.parent / expected["NC文件夹"] / expected["NC文件"]
+                candidates = process_candidates.get(feature, [])
+                if layout.machine is not None:
+                    nc_path, trace = layout.round_case_files(round_id, feature, expected["组合"], expected["NC文件"])
+                    candidates = [str(trace)] if trace.is_file() else []
                 stamp = re.search(r"_(S\dT\d)_F(\d+)S(\d+)", path.stem)
                 item["companions"] = dict(nc_path=str(nc_path), nc_exists=nc_path.is_file(),
-                    process_candidates=process_candidates.get(feature, []), parameter_group=expected["参数组"],
+                    process_candidates=candidates, parameter_group=expected["参数组"],
                     expected_combination=expected["组合"],
                     filename_matches=bool(stamp and stamp[1] == expected["组合"] and float(stamp[2]) == float(expected["进给速度"]) and float(stamp[3]) == float(expected["主轴转速"])))
             else:

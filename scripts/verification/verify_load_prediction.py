@@ -10,6 +10,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from spindle_power.load_prediction import MachineConfig, fit_base_power, inspect_dataset, parse_nc, plan_feed, read_measurement
 from spindle_power.load_prediction.common import file_hash, save_json
+from spindle_power.load_prediction.experiment_paths import ExperimentPaths
 
 
 def main():
@@ -19,6 +20,7 @@ def main():
     parser.add_argument("--deep", action="store_true")
     parser.add_argument("--test-nc", action="store_true", help="NC software validation with synthetic machine parameters only")
     args = parser.parse_args()
+    layout = ExperimentPaths(args.data_root)
     output = ROOT / "data" / "paper1"
     report = inspect_dataset(args.data_root, deep=args.deep)
     save_json(output / ("real_dataset_report.json" if args.deep else "real_dataset_header_report.json"), report)
@@ -48,13 +50,13 @@ def main():
         print(f"TEST config NC syntax: {len(syntax)} checked, {sum(bool(x['issues']) for x in syntax)} blocked", flush=True)
         plans = []
         for name in ("1D10-外形.NC", "2D10-曲面-中.NC"):
-            path = args.data_root / "负载预测实验G代码及工件模型" / "P5_R82-R90" / name
+            path = layout.programs / "P5_R82-R90" / name
             plan = plan_feed(path, config)
             plans.append(dict(path=str(path), points=len(plan.frame), report=plan.report))
             print(f"TEST plan {name}: {len(plan.frame)} points, {plan.report['total_automatic_time_s']:.2f} s; not a real machine estimate", flush=True)
         save_json(output / "feed_synthetic_validation.json", dict(machine=config, plans=plans))
     if args.calibrate:
-        paths = sorted((args.data_root / "空载数据采集").glob("*.csv"))
+        paths = sorted(layout.idle_dir().glob("*.csv"))
         before = {str(path): file_hash(path) for path in paths}
         records = [read_measurement(path) for path in paths]
         print(f"Idle records loaded: {[len(r.time_s) for r in records]}", flush=True)

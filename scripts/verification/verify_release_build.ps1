@@ -135,6 +135,7 @@ if (-not (Test-Path -LiteralPath $InternalDirectory -PathType Container)) {
 $RequiredCondaRuntimeFiles = @(
     "mkl_rt.2.dll",
     "mkl_core.2.dll",
+    "mkl_sequential.2.dll",
     "mkl_intel_thread.2.dll",
     "mkl_def.2.dll",
     "mkl_vml_def.2.dll",

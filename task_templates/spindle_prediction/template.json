@@ -1,0 +1,88 @@
+{
+  "template_name": "AFC预测与验证",
+  "template_version": "2.0",
+  "train_type": "测试",
+  "train_types": [
+    "测试"
+  ],
+  "task_type": "AFC",
+  "framework": "pytorch",
+  "entry_point": "main.py",
+  "description": "读取计划张量和已选模型输出逐点 N×5 功率张量。验证只读封存预测和反馈，不改模型。默认自检。单任务清单自动匹配，兼容 V2.0 显式请求。",
+  "default_config": {
+    "mode": "inspect",
+    "execute": false,
+    "task_id": "",
+    "data_path": "/data",
+    "output_path": "/output",
+    "request_path": "",
+    "request_sha256": ""
+  },
+  "param_schema": {
+    "type": "object",
+    "properties": {
+      "mode": {
+        "type": "string",
+        "title": "任务用途",
+        "default": "inspect",
+        "enum": [
+          "inspect",
+          "predict",
+          "validate"
+        ]
+      },
+      "execute": {
+        "type": "boolean",
+        "title": "禁止参数更新",
+        "const": false
+      },
+      "task_id": {
+        "type": "string",
+        "title": "任务 ID（单任务清单可留空）"
+      },
+      "data_path": {
+        "type": "string",
+        "title": "数据目录"
+      },
+      "output_path": {
+        "type": "string",
+        "title": "输出目录"
+      },
+      "request_path": {
+        "type": "string",
+        "title": "兼容旧版的请求路径（选填）"
+      },
+      "request_sha256": {
+        "type": "string",
+        "title": "旧版请求 SHA-256（与路径一起填写）"
+      }
+    },
+    "allOf": [
+      {
+        "if": {
+          "required": [
+            "mode"
+          ],
+          "properties": {
+            "mode": {
+              "enum": [
+                "predict",
+                "validate"
+              ]
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "execute"
+          ],
+          "properties": {
+            "execute": {
+              "const": false
+            }
+          }
+        }
+      }
+    ]
+  }
+}

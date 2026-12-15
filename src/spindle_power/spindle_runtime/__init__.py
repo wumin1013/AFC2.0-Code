@@ -3,7 +3,7 @@ from .package import load_package, numerical_config
 from .model import SpindlePowerPredictionModel
 
 
-def load_model(path, *, device='cpu'):
+def load_model(path, *, device='cpu', allow_position_snapshot=False):
     """Load the selected single-file artifact without changing any parameters."""
     import torch
     if device not in ('cpu', 'cuda'):
@@ -11,6 +11,8 @@ def load_model(path, *, device='cpu'):
     if device == 'cuda' and not torch.cuda.is_available():
         raise RuntimeError('CUDA requested but unavailable')
     bundle = load_package(path)
+    if bundle['profile'].get('autonomous', {}).get('memory') and not allow_position_snapshot:
+        raise ValueError('Position snapshot requires a bound autonomous prediction request')
     model = SpindlePowerPredictionModel(numerical_config(bundle['profile'], bundle['base_component']))
     model.load_state_dict(bundle['state'], strict=True)
     model = model.to(device).eval()

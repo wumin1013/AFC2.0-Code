@@ -1,0 +1,103 @@
+{
+  "template_name": "AFC模型建立与自主更新",
+  "template_version": "2.0",
+  "train_type": "训练",
+  "train_types": [
+    "训练"
+  ],
+  "task_type": "AFC",
+  "framework": "pytorch",
+  "entry_point": "main.py",
+  "description": "读取已划分和对齐的张量，支持首建、同工况跨程序与参数更新和回退。首建只生成候选 PT，选用须手动确认。默认自检。单任务清单自动匹配，兼容 V2.0 显式请求。",
+  "default_config": {
+    "mode": "inspect",
+    "execute": false,
+    "task_id": "",
+    "data_path": "/data",
+    "output_path": "/output",
+    "request_path": "",
+    "request_sha256": ""
+  },
+  "param_schema": {
+    "type": "object",
+    "properties": {
+      "mode": {
+        "type": "string",
+        "title": "任务用途",
+        "default": "inspect",
+        "enum": [
+          "inspect",
+          "build",
+          "calibrate",
+          "select_base",
+          "bind",
+          "transfer",
+          "update",
+          "select",
+          "decline",
+          "rollback",
+          "replay"
+        ]
+      },
+      "execute": {
+        "type": "boolean",
+        "title": "允许写入新历史快照"
+      },
+      "task_id": {
+        "type": "string",
+        "title": "任务 ID（单任务清单可留空）"
+      },
+      "data_path": {
+        "type": "string",
+        "title": "数据目录"
+      },
+      "output_path": {
+        "type": "string",
+        "title": "输出目录"
+      },
+      "request_path": {
+        "type": "string",
+        "title": "兼容旧版的请求路径（选填）"
+      },
+      "request_sha256": {
+        "type": "string",
+        "title": "旧版请求 SHA-256（与路径一起填写）"
+      }
+    },
+    "allOf": [
+      {
+        "if": {
+          "required": [
+            "mode"
+          ],
+          "properties": {
+            "mode": {
+              "enum": [
+                "build",
+                "calibrate",
+                "select_base",
+                "bind",
+                "transfer",
+                "update",
+                "select",
+                "decline",
+                "rollback",
+                "replay"
+              ]
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "execute"
+          ],
+          "properties": {
+            "execute": {
+              "const": true
+            }
+          }
+        }
+      }
+    ]
+  }
+}

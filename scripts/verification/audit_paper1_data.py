@@ -17,6 +17,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 from spindle_power.load_prediction.common import file_hash
+from spindle_power.load_prediction.experiment_paths import ExperimentPaths
 from spindle_power.load_prediction.measurement import detect_encoding, iter_measurement, read_header, select_position_channels
 
 
@@ -128,6 +129,30 @@ def scan(task):
     return result
 
 
+def registered_tasks(data_root):
+    layout = ExperimentPaths(data_root)
+    mapping_root = layout.programs
+    mapping = mapping_root / "90轮G代码映射.csv"
+    categories = {"O":"外形", "C":"曲面", "M":"混合", "S":"斜面", "T":"台阶"}
+    tasks = []
+    with mapping.open(encoding=detect_encoding(mapping), newline="") as stream:
+        for row in csv.DictReader(stream):
+            rid, feature = int(row["轮次"].removeprefix("R")), categories[row["工况代码"][0]]
+            paths = list(layout.round_measurements(rid).glob(feature+"*.csv"))
+            if len(paths) != 1:
+                raise ValueError(f"R{rid} {feature}: expected one CSV, found {len(paths)}")
+            nc = mapping_root / row["NC文件夹"] / row["NC文件"]
+            if layout.machine is not None:
+                nc, _ = layout.round_case_files(rid, feature, row["组合"], row["NC文件"])
+            tasks.append(dict(record_id=f"R{rid:02d}_{feature}", round_id=rid, feature=feature,
+                dataset_role="development", measurement=str(paths[0]), nc=str(nc),
+                combination=row["组合"], parameter_group=row["参数组"], feed_program_mm_min=float(row["进给速度"]),
+                spindle_cmd_rpm=float(row["主轴转速"])))
+    if len(tasks)!=450 or len({t["record_id"] for t in tasks})!=450:
+        raise ValueError("Expected exactly 450 unique registered records")
+    return mapping, tasks
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-root", type=Path, required=True)
@@ -135,22 +160,7 @@ def main():
     parser.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    mapping_root = args.data_root / "负载预测实验G代码及工件模型"
-    mapping = mapping_root / "90轮G代码映射.csv"
-    categories = {"O":"外形", "C":"曲面", "M":"混合", "S":"斜面", "T":"台阶"}
-    tasks = []
-    with mapping.open(encoding=detect_encoding(mapping), newline="") as stream:
-        for row in csv.DictReader(stream):
-            rid, feature = int(row["轮次"].removeprefix("R")), categories[row["工况代码"][0]]
-            paths = list((args.data_root / "实际加工采样数据" / f"第{rid}轮加工").glob(feature+"*.csv"))
-            if len(paths) != 1:
-                raise ValueError(f"R{rid} {feature}: expected one CSV, found {len(paths)}")
-            tasks.append(dict(record_id=f"R{rid:02d}_{feature}", round_id=rid, feature=feature,
-                dataset_role="development", measurement=str(paths[0]), nc=str(mapping_root/row["NC文件夹"]/row["NC文件"]),
-                combination=row["组合"], parameter_group=row["参数组"], feed_program_mm_min=float(row["进给速度"]),
-                spindle_cmd_rpm=float(row["主轴转速"])))
-    if len(tasks)!=450 or len({t["record_id"] for t in tasks})!=450:
-        raise ValueError("Expected exactly 450 unique registered records")
+    mapping, tasks = registered_tasks(args.data_root)
     reader_hash = file_hash(ROOT/"src/spindle_power/load_prediction/measurement.py")
     identity = dict(script_sha256=file_hash(__file__), reader_sha256=reader_hash, mapping_sha256=file_hash(mapping))
     save(args.output/"audit_plan.json", dict(**identity, python=sys.executable, workers=args.workers, chunk_size=65536,

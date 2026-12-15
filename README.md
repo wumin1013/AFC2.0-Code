@@ -2,6 +2,21 @@
 
 本项目读取铣削工艺信息和实测数据，完成过程域区间划分、负载分析、图形显示和结果导出。桌面界面基于 Tkinter 与 Matplotlib。
 
+## 正式主轴功率预测
+
+在代码仓库根目录、AFC 环境中运行通用脚本。每个加工案例传入自己的工况 JSON、NC 程序和工艺信息表，并指定结果路径。
+
+~~~powershell
+conda activate AFC
+python scripts/predict_spindle_power.py --context "<工况.json>" --nc "<NC程序>" --process "<工艺信息.txt>" --output "<预测结果.json>"
+~~~
+
+脚本固定校验并调用 2026-11-26 正式 V1.0 PT 整段预测包。输出 `rows` 为原工艺点及累计行程，`command_trace` 为指令顺序下的功率和 M03 启动事件。结果保存权重、配置、发布清单及三份输入的 SHA-256。各案例可使用结果 JSON 的点身份与自己的实测记录配对。
+
+## 主轴功率自主更新与验证
+
+[跨电脑开发交接](docs/机枢V2.0主轴功率开发交接.md)列出机枢模型管理规则、已验证功能和待完善事项。[两份手动任务的运行说明](docs/自主更新手动任务运行与验证.md)包括机床知识库、张量准备、首建、选版、回退及合成复核。入口位于 `task_templates/spindle_update/` 和 `task_templates/spindle_prediction/`。调试任务只关联单独新建的调试模型。
+
 ## 两种运行模式
 
 ### 源码研究模式

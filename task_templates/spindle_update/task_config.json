@@ -1,0 +1,9 @@
+{
+  "mode": "inspect",
+  "execute": false,
+  "task_id": "",
+  "data_path": "/data",
+  "output_path": "/output",
+  "request_path": "",
+  "request_sha256": ""
+}

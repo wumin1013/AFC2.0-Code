@@ -1,0 +1,28 @@
+# 机枢 V2.0 的解析器和历史快照按源文件字节计算 SHA-256。
+# 保持已验收模板的换行格式，避免 Windows 自动换行改变版本身份。
+/scripts/jishu/*.py text eol=lf
+/scripts/spindle_tasks.py text eol=lf
+/task_templates/spindle_prediction/* text eol=lf
+/task_templates/spindle_update/* text eol=lf
+/src/afc_common/*.py text eol=lf
+/src/interval_analysis/release_metadata.py text eol=lf
+/src/interval_analysis/interval_process_io.py text eol=crlf
+/src/interval_analysis/interval_tool.py text eol=crlf
+/src/interval_analysis/segmentation/__init__.py text eol=crlf
+/src/interval_analysis/segmentation/features.py text eol=crlf
+/src/spindle_power/__init__.py text eol=lf
+/src/spindle_power/autonomous/*.py text eol=lf
+/src/spindle_power/load_prediction/*.py text eol=lf
+/src/spindle_power/spindle_runtime/*.py text eol=lf
+/src/spindle_power/spindle_runtime/dynamic_onnx.py text eol=crlf
+/src/spindle_power/spindle_runtime/neural_onnx.py text eol=crlf
+/src/spindle_power/spindle_runtime/sequence_tensor*.py text eol=crlf
+
+# 下列文件在已验收版本中含两种换行，逐字节保存。
+/src/interval_analysis/__init__.py -text whitespace=cr-at-eol
+/src/interval_analysis/segmentation/pipeline.py -text whitespace=cr-at-eol
+/src/interval_analysis/segmentation/schemas.py -text whitespace=cr-at-eol
+/src/interval_analysis/segmentation/scorers.py -text whitespace=cr-at-eol
+/src/interval_analysis/segmentation/semi_markov.py -text whitespace=cr-at-eol
+/src/spindle_power/load_prediction/base_power.py -text !eol whitespace=cr-at-eol
+/src/spindle_power/spindle_runtime/sequence_request.py -text !eol whitespace=cr-at-eol

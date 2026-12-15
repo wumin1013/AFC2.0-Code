@@ -65,8 +65,9 @@ def sample_fixture():
     predicted = predict_base_from_measured_speed(time, speed, model, event_timeline=timeline)
     record = Measurement("synthetic_record", time, dict(
         spindle_speed_rpm=speed, spindle_power_w=predicted["power_w"] + 80., program_line_raw=line,
-        actual_x_mm=position, actual_y_mm=np.zeros(len(time)), actual_z_mm=np.zeros(len(time)),
-        actual_feed_mm_min=np.full(len(time), 40.)), np.ones(len(time), bool))
+        command_x_mm=position, command_y_mm=np.zeros(len(time)), command_z_mm=np.zeros(len(time)),
+        actual_feed_mm_min=np.full(len(time), 40.)), np.ones(len(time), bool),
+        source_indices=np.arange(len(time), dtype=np.int64))
     grid = np.linspace(0., 1., 21)
     frame = pd.DataFrame(dict(line=1, execution_instance=0, segment_mm=grid, path_mm=grid,
         block_length_mm=1., x_mm=grid, y_mm=0., z_mm=0., motion=1,
@@ -226,6 +227,7 @@ class AuditedSampleServiceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="afc_audited_timeline_synthetic_") as directory, ExitStack() as mocks:
             model_path = Path(directory) / "synthetic_model.json"
             model.save(model_path)
+            report["snapshot"]["base_validation"] = {"model_sha256": file_hash(model_path)}
             service = TrainingService(Path(directory) / "service")
             mocks.enter_context(patch.object(service, "inspect", return_value=report))
             mocks.enter_context(patch("spindle_power.load_prediction.feed.MachineConfig.load", return_value=object()))
